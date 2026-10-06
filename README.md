@@ -9,23 +9,23 @@ A PDF exported from your business software can silently carry your **name, compa
 ## Install & Run
 
 ```bash
-pip install -r requirements.txt
+pip install pdf-metaclean
 
 # Inspect what's hidden in a PDF
-python -m tools.pdf-metaclean report.pdf
+pdfmetaclean report.pdf
 
 # See the full metadata list
-python -m tools.pdf-metaclean report.pdf --verbose
+pdfmetaclean report.pdf --verbose
 
 # Write a sanitized copy
-python -m tools.pdf-metaclean report.pdf --clean
+pdfmetaclean report.pdf --clean
 # -> report_clean.pdf
 
 # Overwrite the original
-python -m tools.pdf-metaclean report.pdf --in-place
+pdfmetaclean report.pdf --in-place
 
 # Verify the tool works on your machine
-python -m tools.pdf-metaclean --self-check
+pdfmetaclean --self-check
 ```
 
 ## Options
@@ -53,7 +53,7 @@ PDF MetaClean is free and open source. Like it?
 Found a bug or something weird? Run:
 
 ```bash
-python -m tools.pdf-metaclean --report
+pdfmetaclean --report
 ```
 
 This opens a pre-filled email. Send it and I'll get notified automatically.
