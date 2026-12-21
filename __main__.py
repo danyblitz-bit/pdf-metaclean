@@ -1,6 +1,6 @@
 """PDF MetaClean — strip sensitive metadata before sharing PDFs."""
 import io
-import re
+from pypdf.errors import PyPdfError
 import sys
 import argparse
 from pathlib import Path
@@ -8,9 +8,35 @@ from pathlib import Path
 from pypdf import PdfReader, PdfWriter
 
 
+def save_output(source: Path, target: Path, data: bytes) -> None:
+    """Never overwrite a prior copy. Replace originals only after a complete write."""
+    import os
+    from tempfile import NamedTemporaryFile
+
+    if source != target:
+        with target.open("xb") as stream:
+            stream.write(data)
+        return
+    if source.is_symlink():
+        raise ValueError("refusing to replace a symlink")
+    temp = NamedTemporaryFile(dir=target.parent, delete=False)
+    staged = Path(temp.name)
+    try:
+        with temp:
+            temp.write(data)
+            temp.flush()
+            os.fsync(temp.fileno())
+        staged.chmod(source.stat().st_mode & 0o777)
+        staged.replace(target)
+    finally:
+        staged.unlink(missing_ok=True)
+
+
 def audit(path: Path) -> dict:
-    reader = PdfReader(str(path))
-    meta = reader.metadata
+    reader = PdfReader(io.BytesIO(path.read_bytes()))
+    meta = dict(reader.metadata or {})
+    if "/Metadata" in reader.root_object:
+        meta["XMP"] = "document metadata stream present"
     return {
         "pages": len(reader.pages),
         "metadata": {k: str(v) for k, v in meta.items()} if meta else {},
@@ -19,20 +45,25 @@ def audit(path: Path) -> dict:
 
 
 def clean(path: Path, out: Path) -> dict:
-    original = path.stat().st_size
-    reader = PdfReader(str(path))
-    writer = PdfWriter()
-    for page in reader.pages:
-        writer.add_page(page)
-
+    source = path.read_bytes()
+    original = len(source)
+    reader = PdfReader(io.BytesIO(source))
+    if reader.is_encrypted:
+        raise ValueError("encrypted PDFs are not supported")
+    if "/Perms" in reader.root_object or any(
+        field.get("/FT") == "/Sig" for field in (reader.get_fields() or {}).values()
+    ):
+        raise ValueError("refusing to rewrite a signed PDF or signature form")
+    writer = PdfWriter(clone_from=reader)
+    writer.metadata = None
+    writer.xmp_metadata = None
+    writer.compress_identical_objects(remove_duplicates=False, remove_unreferenced=True)
     buf = io.BytesIO()
     writer.write(buf)
-    raw = buf.getvalue().decode("latin-1")
-    # pypdf injects /Producer; strip the /Info reference and dict from the trailer outright.
-    # ponytail: flat-key Info dicts only; nested binary streams untouched. Upgrade to qpdf if exotic trailers appear.
-    raw = re.sub(r"/Info \d+ \d+ R", "", raw)
-    raw = re.sub(r"/Info <<[^>]*>>", "", raw)
-    out.write_bytes(raw.encode("latin-1"))
+    verified = PdfReader(io.BytesIO(buf.getvalue()), strict=True)
+    if verified.metadata or "/Metadata" in verified.root_object or len(verified.pages) != len(reader.pages):
+        raise ValueError("verification of the rewritten PDF failed")
+    save_output(path, out, buf.getvalue())
 
     result = out.stat().st_size
     return {"cleaned": True, "input_bytes": original, "output_bytes": result, "saved_bytes": original - result}
@@ -68,7 +99,8 @@ def self_check() -> int:
         ip = Path(d) / "inplace.pdf"
         ip.write_bytes(buf.getvalue())
         res2 = clean(ip, ip)
-        assert res2["saved_bytes"] > 0, f"in-place reported no savings: {res2}"
+        assert res2["saved_bytes"] == len(buf.getvalue()) - ip.stat().st_size
+        assert not audit(ip)["has_metadata"]
     print("self-check OK: metadata stripped, page preserved")
     return 0
 
@@ -101,29 +133,37 @@ def main():
     if not args.file:
         parser.error("at least one PDF file is required (or use --self-check)")
 
-    summary_lines = []
+    failed = False
     for file_arg in args.file:
         p = Path(file_arg)
         if not p.exists():
+            failed = True
             print(f"[SKIP] {p}: not found")
-            summary_lines.append(f"[SKIP] {p}: not found")
             continue
         if p.suffix.lower() != ".pdf":
+            failed = True
             print(f"[SKIP] {p}: not a PDF")
-            summary_lines.append(f"[SKIP] {p}: not a PDF")
             continue
 
-        info = audit(p)
+        try:
+            info = audit(p)
+        except (OSError, ValueError, PyPdfError) as error:
+            print(f"[ERROR] {p.name}: {error}", file=sys.stderr)
+            failed = True
+            continue
         print(f"\n=== {p.name} ===")
         print(f"  Pages: {info['pages']}  |  Size: {fmt(p.stat().st_size)}")
-        summary_lines.append(f"=== {p.name} === Pages: {info['pages']} Size: {fmt(p.stat().st_size)}")
 
         if not info["has_metadata"]:
             print("  Metadata: none found", "  (already clean)" if args.clean else "")
             if args.clean and not args.in_place:
-                src = p.read_bytes()
                 out = p.with_name(p.stem + "_clean.pdf")
-                out.write_bytes(src)
+                try:
+                    save_output(p, out, p.read_bytes())
+                except (OSError, ValueError, PyPdfError) as error:
+                    print(f"[ERROR] {p.name}: {error}", file=sys.stderr)
+                    failed = True
+                    continue
                 print(f"  Cleaned copy written to {out.name} (no metadata to remove, size unchanged)")
             continue
 
@@ -131,11 +171,15 @@ def main():
             print("  Metadata found:")
             for k, v in info["metadata"].items():
                 print(f"    {k}: {v[:80]}")
-                summary_lines.append(f"    {k}: {v[:80]}")
 
         if args.clean or args.in_place:
             out_path = p if args.in_place else p.with_name(p.stem + "_clean.pdf")
-            res = clean(p, out_path)
+            try:
+                res = clean(p, out_path)
+            except (OSError, ValueError, PyPdfError) as error:
+                print(f"[ERROR] {p.name}: {error}", file=sys.stderr)
+                failed = True
+                continue
             print(f"  Cleaned -> {out_path.name} ({fmt(res['output_bytes'])}, {fmt(res['saved_bytes'])} saved)")
         else:
             fields = ", ".join(info["metadata"].keys()) or "(none printable)"
@@ -143,8 +187,11 @@ def main():
             print("  Use --clean to write a sanitized copy, or --in-place to overwrite.")
 
     if args.report:
-        report_to_email("\n".join(summary_lines))
-        print("\n  Email draft opened — send it and I'll get notified automatically.")
+        report_to_email(f"Files requested: {len(args.file)}. Errors: {failed}. Share a synthetic example only.")
+        print("\n  Requested an email draft. Review it before sending.")
+
+    if failed:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

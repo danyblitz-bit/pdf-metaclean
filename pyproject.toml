@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "pdf-metaclean"
 version = "1.0.1"
-description = "Strip hidden metadata (author, producer, XMP) from PDFs before sharing — byte-level, no re-encoding."
+description = "Strip hidden metadata (author, producer, XMP) from PDFs before sharing using the PDF object model."
 readme = "README.md"
 requires-python = ">=3.9"
 license = "MIT"

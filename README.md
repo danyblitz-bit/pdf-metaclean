@@ -4,7 +4,7 @@ Remove sensitive metadata from PDF files before you share them. One command, thr
 
 ## Why
 
-A PDF exported from your business software can silently carry your **name, company, software, and even editing timestamps** — freelancers leak their identity this way all the time. PDF MetaClean strips it all.
+A PDF exported from your business software can silently carry your **name, company, software, and even editing timestamps** — freelancers leak their identity this way all the time. This tool targets document-level information and XMP.
 
 ## Install & Run
 
@@ -37,9 +37,11 @@ pdfmetaclean --self-check
 | `--verbose` | List all metadata found before cleaning |
 | `--self-check` | Run a built-in correctness test |
 
-## Why the byte-level strip
+## What the current source checks
 
-pypdf silently re-injects `/Producer` on every write. PDF MetaClean strips the PDF `/Info` trailer entry at the byte level after writing, so **no metadata can survive** — verified by the built-in self-check.
+The cleaner removes the PDF document information dictionary and catalog XMP with pypdf. It reopens the output and checks the page count and these two metadata locations before saving. Text, annotations, attachments and metadata inside embedded images can still identify people. Review the content separately.
+
+Use a copy first. The tool refuses to overwrite an existing output copy and skips rewriting encrypted files or documents with detected signature fields. Preserve your originals. Installed releases can differ from this source.
 
 ## Support the Project
 
@@ -50,21 +52,7 @@ PDF MetaClean is free and open source. Like it?
 
 ## Report a bug
 
-Found a bug or something weird? Run:
-
-```bash
-pdfmetaclean --report
-```
-
-This opens a pre-filled email. Send it and I'll get notified automatically.
-
-You can also email **danyblitz@googlemail.com** directly. Use the subject format:
-
-```
-[TOOL-REPORT] pdf-metaclean <what happened>
-```
-
-Attach the PDF or log output if you have one.
+[Open an issue](https://github.com/danyblitz-bit/pdf-metaclean/issues/new/choose) with your version, operating system, reproduction steps and the expected and actual results. Use a synthetic example. Keep personal files, configurations, tokens and sensitive logs out of public reports.
 
 ## License
 
