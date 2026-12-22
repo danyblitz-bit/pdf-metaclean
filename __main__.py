@@ -7,6 +7,11 @@ from pathlib import Path
 
 from pypdf import PdfReader, PdfWriter
 
+if __package__:
+    from ._version import __version__
+else:
+    from _version import __version__
+
 
 def save_output(source: Path, target: Path, data: bytes) -> None:
     """Never overwrite a prior copy. Replace originals only after a complete write."""
@@ -110,7 +115,7 @@ def report_to_email(message: str):
     from urllib.parse import quote
 
     subject = "[TOOL-REPORT] pdf-metaclean bug or issue"
-    webbrowser.open(f"mailto:danyblitz@googlemail.com?subject={quote(subject)}&body={quote(message)}")
+    webbrowser.open(f"mailto:8odd.studios8@gmail.com?subject={quote(subject)}&body={quote(message)}")
 
 
 def main():
@@ -125,6 +130,7 @@ def main():
     output_mode.add_argument("--in-place", action="store_true", help="Overwrite the original after cleaning")
     parser.add_argument("--verbose", action="store_true", help="Show full metadata before cleaning")
     parser.add_argument("--report", action="store_true", help="Open a pre-filled email to report an issue")
+    parser.add_argument("--version", action="version", version=f"PDF MetaClean {__version__}")
     args = parser.parse_args()
 
     if args.self_check:

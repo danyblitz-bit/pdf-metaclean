@@ -1,2 +1,4 @@
 """PDF MetaClean — strip sensitive metadata from PDF files."""
-__version__ = "1.0.1"
+from ._version import __version__
+
+__all__ = ["__version__"]

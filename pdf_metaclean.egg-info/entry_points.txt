@@ -1,2 +1,0 @@
-[console_scripts]
-pdfmetaclean = pdfmetaclean.__main__:main

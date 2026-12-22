@@ -1,15 +1,15 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "pdf-metaclean"
-version = "1.0.1"
+version = "1.0.2"
 description = "Strip hidden metadata (author, producer, XMP) from PDFs before sharing using the PDF object model."
 readme = "README.md"
 requires-python = ">=3.9"
 license = "MIT"
-authors = [{ name = "Danilo Fortunato" }]
+authors = [{ name = "Odd Studios" }]
 keywords = [
     "pdf",
     "metadata",
